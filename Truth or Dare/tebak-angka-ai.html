@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Tebak Angka — AI Style</title>
+<style>
+  body{font-family:Inter,system-ui; background:#f7fbff; color:#111; padding:20px; display:flex;justify-content:center}
+  .card{width:520px;background:#fff;border-radius:12px;padding:18px;box-shadow:0 10px 30px rgba(2,6,23,0.08)}
+  h1{margin:0 0 6px}
+  .muted{color:#6b7280;font-size:13px}
+  .controls{display:flex;gap:8px;margin-top:10px}
+  input{padding:8px;border-radius:8px;border:1px solid #eee;width:100%}
+  button{padding:10px;border-radius:10px;border:0;background:#0ea5a4;color:#fff;cursor:pointer}
+  .big{font-size:36px;font-weight:800;text-align:center;margin:16px 0}
+  .hint-buttons{display:flex;gap:8px;justify-content:center}
+  .hint-buttons button{background:#7c3aed}
+  .stats{display:flex;gap:12px;justify-content:space-between;margin-top:12px}
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>Tebak Angka — Komputer Menebak</h1>
+    <div class="muted">Pikirkan angka antara 1 dan N. Komputer akan menebak—jawab dengan "Terlalu kecil / Terlalu besar / Benar".</div>
+
+    <div style="margin-top:12px" class="controls">
+      <input id="maxN" type="number" min="2" value="100" />
+      <button id="start">Start</button>
+      <button id="reset" style="background:#ef4444">Reset</button>
+    </div>
+
+    <div id="game" style="display:none">
+      <div class="big" id="guessDisplay">—</div>
+      <div style="text-align:center" class="muted" id="stepInfo">Langkah 0</div>
+
+      <div class="hint-buttons" style="margin-top:10px">
+        <button id="tooSmall">Terlalu kecil ⬆️</button>
+        <button id="correct">Benar ✅</button>
+        <button id="tooBig">Terlalu besar ⬇️</button>
+      </div>
+
+      <div style="margin-top:12px;display:flex;gap:8px;align-items:center">
+        <label class="muted" style="width:120px">Strategy</label>
+        <select id="strategy">
+          <option value="binary">Binary Search (smart)</option>
+          <option value="random">Random within range</option>
+        </select>
+      </div>
+
+      <div class="stats">
+        <div>Langkah: <strong id="steps">0</strong></div>
+        <div>Rata-rata langkah (history): <strong id="avg">-</strong></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+const start = document.getElementById('start');
+const reset = document.getElementById('reset');
+const maxN = document.getElementById('maxN');
+const game = document.getElementById('game');
+const guessDisplay = document.getElementById('guessDisplay');
+const stepInfo = document.getElementById('stepInfo');
+const tooSmall = document.getElementById('tooSmall');
+const tooBig = document.getElementById('tooBig');
+const correct = document.getElementById('correct');
+const strategy = document.getElementById('strategy');
+const stepsEl = document.getElementById('steps');
+const avgEl = document.getElementById('avg');
+
+let lo, hi, currentGuess, steps, history = JSON.parse(localStorage.getItem('ai_guess_history')||'[]');
+
+function updateAvg(){ if(history.length===0) avgEl.textContent='-'; else avgEl.textContent = (history.reduce((a,b)=>a+b,0)/history.length).toFixed(2); }
+
+function makeGuess(){
+  if(strategy.value === 'binary'){
+    currentGuess = Math.floor((lo+hi)/2);
+  } else {
+    // random but avoid impossible
+    currentGuess = Math.floor(Math.random()*(hi-lo+1))+lo;
+  }
+  steps++;
+  guessDisplay.textContent = currentGuess;
+  stepInfo.textContent = `Menebak antara ${lo} — ${hi}`;
+  stepsEl.textContent = steps;
+}
+
+start.addEventListener('click', ()=>{
+  const max = Math.max(2, parseInt(maxN.value||100,10));
+  lo = 1; hi = max;
+  steps = 0;
+  game.style.display='block';
+  makeGuess();
+  updateAvg();
+});
+
+tooSmall.addEventListener('click', ()=>{
+  lo = Math.min(currentGuess+1, hi);
+  if(lo>hi){ alert('Konsistensi jawaban rusak. Mulai ulang.'); return; }
+  makeGuess();
+});
+tooBig.addEventListener('click', ()=>{
+  hi = Math.max(currentGuess-1, lo);
+  if(lo>hi){ alert('Konsistensi jawaban rusak. Mulai ulang.'); return; }
+  makeGuess();
+});
+correct.addEventListener('click', ()=>{
+  alert(`Yay! Komputer berhasil menebak ${currentGuess} dalam ${steps} langkah.`);
+  history.push(steps);
+  if(history.length>100) history.shift();
+  localStorage.setItem('ai_guess_history', JSON.stringify(history));
+  updateAvg();
+  game.style.display='none';
+});
+
+reset.addEventListener('click', ()=>{
+  if(confirm('Reset riwayat dan stop game?')){
+    localStorage.removeItem('ai_guess_history');
+    history=[]; updateAvg(); game.style.display='none';
+  }
+});
+
+// init
+updateAvg();
+</script>
+</body>
+</html>

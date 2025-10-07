@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Quiz Random — Buat & Share</title>
+<style>
+  body{font-family:Inter,system-ui; background:#fffaf6;padding:20px;display:flex;justify-content:center}
+  .card{width:760px;background:#fff;border-radius:12px;padding:18px;box-shadow:0 12px 30px rgba(12,15,30,0.06)}
+  h1{margin:0 0 6px}
+  .muted{color:#6b7280}
+  textarea,input{width:100%;padding:8px;border-radius:8px;border:1px solid #eee;margin-top:6px}
+  .controls{display:flex;gap:8px;margin-top:8px}
+  button{padding:8px 10px;border-radius:10px;border:0;background:#f59e0b;color:#fff;cursor:pointer}
+  .q-item{border:1px dashed #f3f4f6;padding:8px;border-radius:8px;margin-top:8px}
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>Quiz Random tentang Diri Sendiri</h1>
+    <div class="muted">Buat quiz pendek, generate link, dan kirim ke teman. Mereka bisa jawab tanpa ngedit file.</div>
+
+    <div style="margin-top:12px">
+      <label><strong>Judul Quiz</strong></label>
+      <input id="quizTitle" placeholder="Contoh: Seberapa Kenal Kamu Sama Aku?" />
+    </div>
+
+    <div id="questionsArea" style="margin-top:10px"></div>
+
+    <div class="controls" style="margin-top:10px">
+      <button id="addQ">Tambah Soal</button>
+      <button id="generate">Generate & Dapatkan Link</button>
+      <button id="loadSample" style="background:#10b981">Load Sample</button>
+    </div>
+
+    <div style="margin-top:12px">
+      <div class="muted">Link Shareable:</div>
+      <input id="shareLink" readonly />
+    </div>
+
+    <hr style="margin:16px 0"/>
+
+    <div id="playArea"></div>
+  </div>
+
+<script>
+  const questionsArea = document.getElementById('questionsArea');
+  const addQ = document.getElementById('addQ');
+  const generate = document.getElementById('generate');
+  const shareLink = document.getElementById('shareLink');
+  const quizTitle = document.getElementById('quizTitle');
+  const playArea = document.getElementById('playArea');
+  let questions = [];
+
+  function renderEditor(){
+    questionsArea.innerHTML = '';
+    questions.forEach((q, idx)=>{
+      const div = document.createElement('div');
+      div.className='q-item';
+      div.innerHTML = `
+        <label><strong>Soal ${idx+1}</strong></label>
+        <input data-i="${idx}" class="q-text" placeholder="Tulis pertanyaan..." value="${q.q}" />
+        <div style="display:flex;gap:8px;margin-top:6px">
+          <input data-i="${idx}" class="opt0" placeholder="Pilihan A" value="${q.a[0]||''}" />
+          <input data-i="${idx}" class="opt1" placeholder="Pilihan B" value="${q.a[1]||''}" />
+          <input data-i="${idx}" class="opt2" placeholder="Pilihan C" value="${q.a[2]||''}" />
+        </div>
+        <div style="margin-top:6px">
+          <label class="muted">Index jawaban benar (0/1/2) — optional untuk skor otomatis</label>
+          <input data-i="${idx}" class="correct" value="${typeof q.correct==='number'?q.correct:''}" />
+        </div>
+        <div style="margin-top:8px;display:flex;gap:8px">
+          <button data-i="${idx}" class="saveQ">Simpan</button>
+          <button data-i="${idx}" class="delQ" style="background:#ef4444">Hapus</button>
+        </div>
+      `;
+      questionsArea.appendChild(div);
+    });
+  }
+
+  addQ.addEventListener('click', ()=> {
+    questions.push({ q:'', a:['','',''], correct: null });
+    renderEditor();
+  });
+
+  questionsArea.addEventListener('click', (e)=>{
+    const t = e.target;
+    const i = t.dataset && Number(t.dataset.i);
+    if(t.classList.contains('delQ')){ questions.splice(i,1); renderEditor(); return; }
+    if(t.classList.contains('saveQ')){
+      const parent = t.closest('.q-item');
+      const qtext = parent.querySelector('.q-text').value;
+      const a0 = parent.querySelector('.opt0').value;
+      const a1 = parent.querySelector('.opt1').value;
+      const a2 = parent.querySelector('.opt2').value;
+      const correctVal = parent.querySelector('.correct').value;
+      questions[i] = { q: qtext, a:[a0,a1,a2], correct: correctVal===''?null:parseInt(correctVal,10) };
+      alert('Tersimpan!');
+    }
+  });
+
+  generate.addEventListener('click', ()=>{
+    // validate
+    if(!quizTitle.value.trim()) return alert('Isi judul quiz dulu.');
+    if(questions.length===0) return alert('Tambah minimal 1 soal.');
+    // compact encode as base64 of JSON
+    const payload = { title: quizTitle.value.trim(), questions };
+    const s = btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+    const url = location.href.split('#')[0] + '#' + s;
+    shareLink.value = url;
+    navigator.clipboard?.writeText(url).then(()=> alert('Link disalin ke clipboard!'), ()=>{});
+    // also open play area
+    renderPlay(payload);
+  });
+
+  function renderPlay(payload){
+    playArea.innerHTML = `<h3>${payload.title}</h3><div id="quizBox"></div>`;
+    const qb = document.getElementById('quizBox');
+    qb.innerHTML = '';
+    payload.questions.forEach((q, idx)=>{
+      const div = document.createElement('div');
+      div.className='q-item';
+      div.innerHTML = `<div><strong>${idx+1}. ${q.q}</strong></div>`;
+      q.a.forEach((opt, j)=>{
+        const btn = document.createElement('button');
+        btn.style.marginTop='6px'; btn.textContent = opt || '(kosong)';
+        btn.addEventListener('click', ()=> {
+          // simple feedback
+          if(typeof q.correct === 'number'){
+            if(j===q.correct) btn.style.background='#10b981';
+            else btn.style.background='#ef4444';
+          } else {
+            btn.style.background='#7c3aed';
+          }
+        });
+        div.appendChild(btn);
+      });
+      qb.appendChild(div);
+    });
+  }
+
+  document.getElementById('loadSample').addEventListener('click', ()=>{
+    quizTitle.value = 'Seberapa Kenal Kamu Sama Aku?';
+    questions = [
+      { q:'Makanan favorit aku?', a:['Nasi goreng','Sushi','Bakso'], correct:0 },
+      { q:'Hobi utama aku?', a:['Ngoding','Nge-dance','Main bola'], correct:0 },
+      { q:'Warna favorit aku?', a:['Merah','Pastel','Hitam'], correct:1 }
+    ];
+    renderEditor();
+  });
+
+  // if URL has hash, auto-load playable quiz
+  if(location.hash){
+    try {
+      const raw = decodeURIComponent(escape(atob(location.hash.slice(1))));
+      const obj = JSON.parse(raw);
+      if(obj && obj.questions){
+        quizTitle.value = obj.title || '';
+        shareLink.value = location.href;
+        renderPlay(obj);
+      }
+    } catch(e){ console.warn('No playable quiz in hash'); }
+  }
+
+  // init empty
+  renderEditor();
+</script>
+</body>
+</html>

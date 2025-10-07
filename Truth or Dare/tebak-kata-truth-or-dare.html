@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Tebak Kata + Truth or Dare</title>
+<style>
+  :root{--bg:#fff8fb;--card:#fff;--accent:#7c3aed;--muted:#6b7280}
+  body{font-family:Inter,system-ui,Arial; margin:0; padding:20px; background:var(--bg); color:#111}
+  .wrap{max-width:900px;margin:0 auto;display:grid;grid-template-columns:1fr 360px;gap:16px}
+  .card{background:var(--card);border-radius:12px;padding:16px;box-shadow:0 8px 20px rgba(12,15,30,0.06)}
+  h1{margin:0 0 8px;font-size:18px}
+  .muted{color:var(--muted);font-size:13px}
+  .kbd{display:inline-block;padding:6px 8px;border-radius:8px;background:#f3f4f6;font-weight:600}
+  .controls{display:flex;gap:8px;flex-wrap:wrap}
+  button{cursor:pointer;padding:8px 10px;border-radius:10px;border:0;background:var(--accent);color:#fff}
+  input,select,textarea{width:100%;padding:8px;border-radius:8px;border:1px solid #eee;margin-top:6px}
+  .word{font-size:28px;letter-spacing:6px;font-weight:700;margin:12px 0}
+  .letters{display:flex;flex-wrap:wrap;gap:8px}
+  .letter-btn{padding:8px 10px;border-radius:8px;border:1px solid #ddd;background:#fafafa;cursor:pointer}
+  .letter-btn.used{opacity:.35}
+  .footer{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;margin-top:12px}
+  @media(max-width:980px){.wrap{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>Tebak Kata (Hotseat)</h1>
+      <div class="muted">Masukkan kata (rahasia) lalu mainkan bareng teman. Kamu bisa tebak huruf atau kata.</div>
+
+      <div style="margin-top:12px">
+        <label>Masukkan kata rahasia (pemilik kata tutup layar):</label>
+        <input id="secretInput" placeholder="contoh: rahasia" />
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <button id="setSecret">Set Kata</button>
+          <button id="resetGame" style="background:#ef4444">Reset Game</button>
+        </div>
+      </div>
+
+      <div id="gameArea" style="margin-top:16px;display:none">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div><strong>Giliran:</strong> <span id="turnPlayer">Pemain 1</span></div>
+          <div class="muted">Skor: <span id="score1">0</span> - <span id="score2">0</span></div>
+        </div>
+
+        <div class="word" id="maskedWord">_ _ _ _</div>
+
+        <div class="muted">Tebak huruf:</div>
+        <div class="letters" id="letters"></div>
+
+        <div style="margin-top:12px;display:flex;gap:8px">
+          <input id="guessInput" placeholder="Tebak kata penuh..." />
+          <button id="guessBtn">Tebak</button>
+        </div>
+
+        <div id="msg" class="muted" style="margin-top:10px"></div>
+      </div>
+    </div>
+
+    <aside class="card">
+      <h1>Truth or Dare</h1>
+      <div class="muted">Klik untuk dapat prompt acak. Tambah promptmu sendiri juga bisa.</div>
+
+      <div style="margin-top:10px">
+        <div style="display:flex;gap:8px">
+          <button id="truthBtn">Truth</button>
+          <button id="dareBtn">Dare</button>
+        </div>
+        <div style="margin-top:10px">
+          <div class="muted">Prompt custom (pisah baris untuk banyak prompt):</div>
+          <textarea id="truthList" rows="5" placeholder="truth1\ntruth2"></textarea>
+          <textarea id="dareList" rows="5" placeholder="dare1\ndare2" style="margin-top:8px"></textarea>
+          <div style="margin-top:8px;display:flex;gap:8px">
+            <button id="addCustom">Simpan Custom</button>
+            <button id="clearCustom" style="background:#ef4444">Reset Custom</button>
+          </div>
+        </div>
+        <div style="margin-top:12px">
+          <div class="muted">Prompt:</div>
+          <div id="todResult" style="margin-top:8px;font-weight:600"></div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="footer">
+      <div class="muted">Game sederhana • cocok buat nongkrong</div>
+      <div>
+        <span class="muted">Tips: </span><span class="kbd">Gunakan layar lain untuk menyembunyikan kata</span>
+      </div>
+    </div>
+  </div>
+
+<script>
+  // ---- Tebak Kata ----
+  const secretInput = document.getElementById('secretInput');
+  const setSecret = document.getElementById('setSecret');
+  const resetGame = document.getElementById('resetGame');
+  const gameArea = document.getElementById('gameArea');
+  const maskedWord = document.getElementById('maskedWord');
+  const lettersWrap = document.getElementById('letters');
+  const guessInput = document.getElementById('guessInput');
+  const guessBtn = document.getElementById('guessBtn');
+  const msg = document.getElementById('msg');
+  const turnPlayer = document.getElementById('turnPlayer');
+  const score1El = document.getElementById('score1');
+  const score2El = document.getElementById('score2');
+
+  let secret = '';
+  let revealed = [];
+  let currentPlayer = 1;
+  let scores = {1:0,2:0};
+
+  function maskWord(){ maskedWord.textContent = revealed.map(c=>c?c:'_').join(' '); }
+
+  function buildLetters(){
+    lettersWrap.innerHTML = '';
+    for(let i=65;i<=90;i++){
+      const ch = String.fromCharCode(i);
+      const b = document.createElement('button');
+      b.className='letter-btn';
+      b.textContent = ch;
+      b.addEventListener('click', ()=> handleLetter(ch, b));
+      lettersWrap.appendChild(b);
+    }
+  }
+
+  function handleLetter(ch, btn){
+    if(btn.classList.contains('used')) return;
+    btn.classList.add('used');
+    let found=false;
+    for(let i=0;i<secret.length;i++){
+      if(secret[i].toUpperCase()===ch){ revealed[i]=secret[i]; found=true; }
+    }
+    if(found){ msg.textContent = 'Benar!'; }
+    else { msg.textContent = 'Salah.'; switchPlayer(); }
+    maskWord();
+    checkWin();
+  }
+
+  function checkWin(){
+    if(revealed.join('') === secret){
+      msg.textContent = `Selamat! Pemain ${currentPlayer} menebak lengkap. +1 poin`;
+      scores[currentPlayer] += 1;
+      updateScores();
+      gameArea.style.display='none';
+    }
+  }
+
+  function switchPlayer(){
+    currentPlayer = currentPlayer===1?2:1;
+    turnPlayer.textContent = `Pemain ${currentPlayer}`;
+  }
+
+  function updateScores(){ score1El.textContent = scores[1]; score2El.textContent = scores[2]; }
+
+  setSecret.addEventListener('click', ()=>{
+    const v = (secretInput.value||'').trim();
+    if(!v){ alert('Masukkan kata rahasia dulu'); return; }
+    secret = v;
+    revealed = Array.from(secret).map(ch => ch===' ' ? ' ' : null);
+    buildLetters();
+    maskWord();
+    gameArea.style.display='block';
+    msg.textContent = 'Mulai tebak!';
+    currentPlayer = 1; turnPlayer.textContent = 'Pemain 1';
+  });
+
+  guessBtn.addEventListener('click', ()=>{
+    const g = (guessInput.value||'').trim();
+    if(!g) return;
+    if(g.toLowerCase() === secret.toLowerCase()){
+      scores[currentPlayer] += 1;
+      updateScores();
+      msg.textContent = `Tebakan benar! Pemain ${currentPlayer} +1.`;
+      gameArea.style.display='none';
+    } else {
+      msg.textContent = 'Tebakan salah.';
+      switchPlayer();
+    }
+    guessInput.value='';
+  });
+
+  resetGame.addEventListener('click', ()=>{
+    if(!confirm('Reset game?')) return;
+    secret=''; revealed=[]; gameArea.style.display='none'; secretInput.value=''; scores={1:0,2:0}; updateScores(); lettersWrap.innerHTML=''; msg.textContent='';
+  });
+
+  // ---- Truth or Dare ----
+  const truthBtn = document.getElementById('truthBtn');
+  const dareBtn = document.getElementById('dareBtn');
+  const truthList = document.getElementById('truthList');
+  const dareList = document.getElementById('dareList');
+  const addCustom = document.getElementById('addCustom');
+  const clearCustom = document.getElementById('clearCustom');
+  const todResult = document.getElementById('todResult');
+
+  // default prompts
+  let truths = [
+    "Siapa orang yang paling kamu kagumi?",
+    "Apa rahasia kecilmu yang lucu?",
+    "Momen paling canggung yang pernah terjadi padamu?"
+  ];
+  let dares = [
+    "Nyanyi chorus lagu favoritmu 10 detik.",
+    "Kirim emoji random ke kontak terakhir di HP-mu.",
+    "Lakukan 10 jumping jacks sekarang."
+  ];
+
+  function loadCustom(){
+    const t = localStorage.getItem('tod_truth');
+    const d = localStorage.getItem('tod_dare');
+    if(t) truths = JSON.parse(t);
+    if(d) dares = JSON.parse(d);
+    truthList.value = truths.join('\n');
+    dareList.value = dares.join('\n');
+  }
+  addCustom.addEventListener('click', ()=>{
+    truths = truthList.value.split('\n').map(s=>s.trim()).filter(Boolean);
+    dares = dareList.value.split('\n').map(s=>s.trim()).filter(Boolean);
+    localStorage.setItem('tod_truth', JSON.stringify(truths));
+    localStorage.setItem('tod_dare', JSON.stringify(dares));
+    alert('Custom saved!');
+  });
+  clearCustom.addEventListener('click', ()=> {
+    if(!confirm('Hapus custom prompts?')) return;
+    localStorage.removeItem('tod_truth'); localStorage.removeItem('tod_dare');
+    loadCustom();
+  });
+
+  function pickRandom(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+
+  truthBtn.addEventListener('click', ()=> { todResult.textContent = 'Truth: ' + pickRandom(truths); });
+  dareBtn.addEventListener('click', ()=> { todResult.textContent = 'Dare: ' + pickRandom(dares); });
+
+  // init
+  loadCustom();
+</script>
+</body>
+</html>
